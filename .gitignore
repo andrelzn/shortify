@@ -1,0 +1,11 @@
+.venv/
+__pycache__/
+.pytest_cache/
+.superpowers/
+**/renders/
+**/frames/
+references/originals/**/*.webm
+references/originals/**/*.mp4
+*.sqlite-wal
+*.sqlite-shm
+.DS_Store
