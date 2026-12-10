@@ -71,6 +71,12 @@ def _hash(k, s=0.0):
     return x - math.floor(x)
 
 
+def _noise_vec(q):
+    """Ruído vetorial determinístico. Não usar mathutils.noise.noise_vector: no Blender 5.3 ele muda
+    a cada execução (nem noise.seed_set fixa), o que deixava o tronco diferente em todo render."""
+    return Vector((noise.noise(q), noise.noise(q + Vector((31.4, 7.7, 0.0))), noise.noise(q + Vector((0.0, 47.2, 13.9)))))
+
+
 def _smooth(a, b, x):
     t = max(0.0, min(1.0, (x - a) / (b - a))); return t * t * (3 - 2 * t)
 
@@ -303,7 +309,7 @@ def sculpted_trunk(name, h=7.5, r_base=0.62, r_top=0.5, seed=0, broken=True, mat
                 phi = th + twist * zw / TREE_H                                                # torção contínua em zw (sem salto em z=0,45)
                 F = 5.0 + 2.5 * noise.noise(Vector((seed * 2.1, 0.0, zw * 0.12)))          # frequência 2–6 ao longo do tronco
                 q = Vector((math.cos(phi) * F, math.sin(phi) * F, zw * 0.45)) + off
-                q = q + noise.noise_vector(q * 0.7) * 0.5                                     # distorção ~0,5
+                q = q + _noise_vec(q * 0.7) * 0.5                                             # distorção ~0,5
                 n1 = noise.noise(q)
                 w1 = 0.045 + 0.05 * (0.5 + 0.5 * noise.noise(q * 0.5 + Vector((7.1, 3.3, 1.9))))
                 d1 = 0.075 + 0.075 * (0.5 + 0.5 * noise.noise(q * 0.4 + Vector((1.7, 9.2, 4.4))))
@@ -577,7 +583,7 @@ def import_model(name, loc=(0, 0, 0), rot=(0, 0, 0), scale=1.0):
 # ---------------------------------------------------------------- sombra de contato dos bonecos
 def contact_shadow(loc, rx=0.45, ry=0.25, strength=0.55):
     bpy.ops.mesh.primitive_circle_add(vertices=32, radius=1, fill_type="NGON", location=(loc[0], loc[1], loc[2] + 0.015))
-    o = bpy.context.object; o.scale = (rx, ry, 1)
+    o = bpy.context.object; o.name = "contact_shadow"; o.scale = (rx, ry, 1)
     m = bpy.data.materials.new("cshadow"); m.use_nodes = True
     N = m.node_tree.nodes; L = m.node_tree.links; N.remove(N["Principled BSDF"])
     tc = N.new("ShaderNodeTexCoord"); gr = N.new("ShaderNodeTexGradient"); gr.gradient_type = "SPHERICAL"

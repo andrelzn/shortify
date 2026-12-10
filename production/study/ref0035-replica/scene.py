@@ -1,6 +1,8 @@
 """Réplica de estudo dos planos 1–2 da REF-0035 (0–9,77 s).
-Blender -b --factory-startup --python scene.py -- <sprites_dir> <out_dir> [--preview] [--frames a:b]
+Blender -b --factory-startup --python scene.py -- <sprites_dir> <out_dir> [--preview] [--frames a:b] [--step n]
+    [--frame-list 0,35,108] [--cache <pasta>] [--build-only]   (ver production/tools/replica/render_driver.py)
 """
+import json
 import math
 import random
 import sys
@@ -13,6 +15,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 import hq  # noqa: E402
 
 argv = sys.argv[sys.argv.index("--") + 1:]
+SCENE_ARGV = argv
 SPR, OUT = Path(argv[0]), Path(argv[1])
 PREVIEW = "--preview" in argv
 FR = None
@@ -278,7 +281,7 @@ for i in range(28):
     c = box((0, 0, -5), (0.09, 0.03, 0.06), M_CUT); chips.append(c)
 # dirigível
 blimp = hq.blimp((-3, 3, 16))
-cable = cyl((0, 0, 0), 0.03, 1.0, M_DARK, v=6)
+cable = hq.cable((0, 0, 0), (0, 0, 1), r=0.03)
 
 
 # ===== CENA 2 (x≈300): trincheira alemã =====
@@ -331,17 +334,13 @@ for ch in [lad] + list(lad.children_recursive):   # só no plano 8,4 s+
     set_const(ch)
 for k in range(14):   # lascas paradas aos pés do soldado (3,2 s)
     c = box((1.6 + rng.uniform(-0.6, 0.6), -0.3 + rng.uniform(-0.5, 0.4), 0.02), (0.09, 0.03, 0.05), M_CUT); c.rotation_euler.z = rng.uniform(0, 3.14)
+    c.hide_render = True; c.keyframe_insert("hide_render", frame=0)
+    c.hide_render = False; c.keyframe_insert("hide_render", frame=int(2.9 * FPS)); set_const(c)
 hq.import_model("wooden_lantern_01", loc=(X2 - 1.0, -0.35, 1.45), scale=0.7)
 blob((X2 - 1.0, -0.35, 1.62), (0.06, 0.06, 0.08), mat_emit("lamp", "#ffdc78", 32))
 # Luz quente dourada da lanterna iluminando a escada e os sacos ao redor (igual à referência!)
 bpy.ops.object.light_add(type="POINT", location=(X2 - 1.02, -0.42, 1.72))
 lan_l = bpy.context.object.data; lan_l.energy = 36; lan_l.color = (1.0, 0.78, 0.36); lan_l.shadow_soft_size = 0.35
-# Névoa solar dourada suave atrás do parapeito em 6,4 s (oculta após 8,1 s)
-warm_haze = hq.smoke_card((X2 + 0.1, 6.5, 2.8), 4.8, 4.2, col="#ffd99a", opacity=0.20)
-warm_haze.hide_render = True; warm_haze.keyframe_insert("hide_render", frame=0)
-warm_haze.hide_render = False; warm_haze.keyframe_insert("hide_render", frame=int(5.85 * FPS))
-warm_haze.hide_render = True; warm_haze.keyframe_insert("hide_render", frame=int(8.15 * FPS))
-set_const(warm_haze)
 # Sacos no parapeito traseiro: moldura no canto inferior esquerdo de 6,4 s + rodapé de 8,8 s
 for i in range(4):
     hq.sandbag((X2 + 0.15 + i * 0.42, -2.25 - (i % 2) * 0.05, 1.32), size=(0.52, 0.38, 0.20), mat=MB)
@@ -394,7 +393,7 @@ def sprite(png, loc, height, cam, shadow=True):
     except AttributeError:
         pass
     bpy.ops.mesh.primitive_plane_add(size=1, location=loc)
-    o = bpy.context.object; o.data.materials.append(m); o.visible_shadow = False
+    o = bpy.context.object; o.name = "spr_" + Path(png).stem; o.data.materials.append(m); o.visible_shadow = False
     from mathutils import Matrix
     o.data.transform(Matrix.Rotation(math.radians(90), 4, "X"))   # plano em pé (normal -Y)
     for v in o.data.vertices: v.co.z += 0.5          # origem nos pés
@@ -429,6 +428,13 @@ for idx, (sx, sy, sz, sw, sh, op) in enumerate((
     sm = hq.smoke_card((sx, sy, sz), sw, sh, col="#a8a4b0", opacity=op)
     sm.location = (sx, sy, sz); sm.keyframe_insert("location", frame=0)
     sm.location = (sx + 6.5, sy, sz + 3.2); sm.keyframe_insert("location", frame=END)
+# (criada depois da câmera: o LOCKED_TRACK precisa de scene.camera)
+# Névoa solar dourada suave atrás do parapeito em 6,4 s (oculta após 8,1 s)
+warm_haze = hq.smoke_card((X2 + 0.1, 6.5, 2.8), 4.8, 4.2, col="#ffd99a", opacity=0.20)
+warm_haze.hide_render = True; warm_haze.keyframe_insert("hide_render", frame=0)
+warm_haze.hide_render = False; warm_haze.keyframe_insert("hide_render", frame=int(5.85 * FPS))
+warm_haze.hide_render = True; warm_haze.keyframe_insert("hide_render", frame=int(8.15 * FPS))
+set_const(warm_haze)
 # Bruma solar dourada animada passando atrás da trincheira em 6,4 s
 warm_haze.location = (X2 - 0.8, 6.5, 2.8); warm_haze.keyframe_insert("location", frame=int(5.85 * FPS))
 warm_haze.location = (X2 + 1.2, 6.5, 3.1); warm_haze.keyframe_insert("location", frame=int(8.15 * FPS))
@@ -440,20 +446,10 @@ def F(t): return round(t * FPS)
 
 
 # (tempo, posição câmera, alvo, lente, interpolação até a próxima chave)
-KEYS = [
-    (0.00, (1.15, -3.25, 0.55), (1.0, 0, 2.35), 18, "LIN"),
-    (1.18, (1.15, -3.05, 0.60), (1.0, 0, 2.45), 18, "OUT"),
-    (1.58, (2.4, -12.8, 0.85), (-0.4, 2, 6.8), 19, "LIN"),
-    (2.55, (2.3, -12.2, 0.85), (-0.3, 2, 5.2), 19, "INOUT"),
-    (2.92, (0.45, -3.25, 0.55), (0.95, 0, 2.9), 19, "LIN"),
-    (3.60, (0.45, -3.10, 0.55), (0.95, 0, 2.95), 19, "OUT"),
-    (4.30, (1.8, -23.5, 11.2), (0, 1.5, 4.9), 25, "LIN"),
-    (5.84, (2.3, -38.5, 15.8), (0, 3.5, 4.2), 25, "CONST"),
-    (5.87, (X2 + 2.35, -3.15, 2.75), (X2 + 0.35, 0.45, 2.35), 21, "INOUT"),
-    (8.05, (X2 + 2.45, -3.05, 2.75), (X2 + 0.45, 0.45, 2.40), 21, "OUT"),
-    (8.50, (X2 + 2.15, -3.55, 3.05), (X2 + 3.2, 54, 1.8), 36, "LIN"),
-    (9.77, (X2 + 2.25, -3.35, 3.10), (X2 + 3.2, 54, 2.0), 36, "LIN"),
-]
+# (tempo, posição câmera, alvo, lente, interpolação até a próxima chave) — fonte: camera_keys.json
+# (editável à mão ou pelo solver de enquadramento: production/tools/replica/frame_solver.py)
+CAM_JSON = Path(__file__).resolve().parent / "camera_keys.json"
+KEYS = [(k["t"], tuple(k["cam"]), tuple(k["tgt"]), k["lens"], k["interp"]) for k in json.load(open(CAM_JSON))["keys"]]
 for t, cl, tl, lens, _ in KEYS:
     cam.location = cl; cam.keyframe_insert("location", frame=F(t))
     tgt.location = tl; tgt.keyframe_insert("location", frame=F(t))
@@ -504,21 +500,28 @@ for ch in [fake] + list(fake.children_recursive):
     if "collar" in ch.name:
         ch.hide_render = True; ch.keyframe_insert("hide_render", frame=F(2.76))
     set_const(ch)
-# cabo: do topo da árvore falsa até a gôndola (escala z = distância, nunca atravessa o casco)
-GON_Z = 21.5 - 2.4 - 0.55
-for t_, fz in ((1.24, 6.2), (1.60, 3.6), (2.55, 1.1), (2.78, 0.45)):
-    top = fz + 7.2; gap = max(GON_Z - top, 0.2)
-    cable.location = (0, 0.2, top + gap / 2); cable.scale = (1, 1, gap)
-    cable.keyframe_insert("location", frame=F(t_)); cable.keyframe_insert("scale", frame=F(t_))
-cable.hide_render = True; cable.keyframe_insert("hide_render", frame=0)
-cable.hide_render = False; cable.keyframe_insert("hide_render", frame=F(1.24))
-cable.hide_render = True; cable.keyframe_insert("hide_render", frame=F(2.82))
-set_const(cable)
 blimp.location = (-1.5, 3, 42); blimp.keyframe_insert("location", frame=0)
 blimp.location = (-1.5, 3, 40); blimp.keyframe_insert("location", frame=F(1.23))
 blimp.location = (-2.6, 2.5, 21.5); blimp.keyframe_insert("location", frame=F(1.48))
-blimp.location = (-2.4, 2.5, 21.7); blimp.keyframe_insert("location", frame=F(2.68))
-blimp.location = (-6, 3, 48); blimp.keyframe_insert("location", frame=F(2.90))
+blimp.location = (-2.4, 2.5, 21.7); blimp.keyframe_insert("location", frame=F(2.80))
+blimp.location = (-6, 3, 48); blimp.keyframe_insert("location", frame=F(2.95))
+# cabo: liga o topo da árvore falsa ao cesto, quadro a quadro (as duas pontas sempre presas)
+basket = next(o for o in blimp.children_recursive if o.name.startswith("cesto") and o.type == "MESH")
+CABLE_ON, CABLE_OFF = F(1.24), F(2.79)
+cable.hide_render = True; cable.keyframe_insert("hide_render", frame=0)
+cable.hide_render = False; cable.keyframe_insert("hide_render", frame=CABLE_ON)
+cable.hide_render = True; cable.keyframe_insert("hide_render", frame=CABLE_OFF)
+set_const(cable)
+for fr in range(CABLE_ON, CABLE_OFF + 1):
+    sc.frame_set(fr)
+    cs = [fake.matrix_world @ Vector(c) for c in fake.bound_box]
+    p0 = Vector((sum(c.x for c in cs) / 8, sum(c.y for c in cs) / 8, max(c.z for c in cs) - 0.6))   # topo do tronco (dentro da copa)
+    p1 = basket.matrix_world @ Vector((0, 0, -1.0))                              # fundo do cesto
+    d = p1 - p0
+    cable.location = p0; cable.rotation_euler = d.to_track_quat("Z", "Y").to_euler(); cable.scale = (1, 1, max(d.length, 0.01))
+    for path in ("location", "rotation_euler", "scale"):
+        cable.keyframe_insert(path, frame=fr)
+sc.frame_set(0)
 # lascas: duas rajadas (golpe 0,25 s e corte 0,95 s), balísticas
 for i, c in enumerate(chips):
     t0 = 0.25 if i < 12 else 0.95
@@ -561,7 +564,7 @@ def animate_char(loc, height, seq, shadow=True, start_f=None, end_f=None):
         o = sprite(name + ".png", loc, height, cam, shadow=False)
         vis(o, rng_)
     if shadow:
-        hq.contact_shadow(loc)
+        vis(hq.contact_shadow(loc), [(f_min, f_max)])
 
 
 animate_char((1.75, -0.8, 0), 2.3, [
@@ -588,5 +591,7 @@ animate_char((X2 + 0.55, -0.45, 0.8), 2.25, [
 
 if "--step" in argv:
     sc.frame_step = int(argv[argv.index("--step") + 1])
-bpy.ops.render.render(animation=True)
-print("RENDER_OK")
+# final comum: --build-only, --frame-list, --cache (reaproveita quadros que não mudaram)
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools" / "replica"))
+import render_driver  # noqa: E402
+render_driver.run(argv, OUT)

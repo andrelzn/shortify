@@ -1,0 +1,43 @@
+{
+ "aprovado": false,
+ "falhas": [
+  {
+   "tipo": "borrão",
+   "de": 3.6,
+   "ate": 3.767,
+   "nitidez_relativa": 0.21
+  }
+ ],
+ "avisos": [],
+ "por_plano": [
+  {
+   "plano": [
+    0.0,
+    5.87
+   ],
+   "magenta": -1.044,
+   "luma": -0.464,
+   "sat": 0.025
+  },
+  {
+   "plano": [
+    5.87,
+    9.77
+   ],
+   "magenta": 3.975,
+   "luma": -16.866,
+   "sat": 0.024
+  }
+ ],
+ "limites": {
+  "magenta": 12.0,
+  "luma": 22.0,
+  "sat": 0.1,
+  "flat_min": 6.0,
+  "luma_min": 10.0,
+  "flicker": 16.0,
+  "horizon": 0.05,
+  "blur_ratio": 0.35,
+  "blur_frames": 4
+ }
+}
