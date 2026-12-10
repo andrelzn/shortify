@@ -1,0 +1,7 @@
+assets/
+out/
+sprites/
+frames/
+cache/
+measure/*.log
+__pycache__/
